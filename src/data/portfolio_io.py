@@ -50,6 +50,18 @@ def _fmt_float(value) -> str:
     return str(value)
 
 
+def _parse_shares(value) -> int | float:
+    """CSV の shares を数値に変換する。
+
+    小数株（かぶピタッ等の 1 株未満保有、投資信託の口数）を切り捨てないよう、
+    整数値の場合のみ int を返し、それ以外は float を返す。
+    """
+    number = float(value)
+    if number.is_integer():
+        return int(number)
+    return number
+
+
 def _safe_float(value: str) -> float | None:
     """Parse a float from CSV string. Returns None for empty/invalid."""
     if not value or not str(value).strip():
@@ -72,7 +84,7 @@ def load_portfolio(csv_path: str = DEFAULT_CSV_PATH) -> list[dict]:
     -------
     list[dict]
         各行が dict: {symbol, shares, cost_price, cost_currency, purchase_date, memo}
-        shares は int, cost_price は float に変換済み。
+        shares は int（整数値の場合）または float（小数株）, cost_price は float に変換済み。
         ファイルが存在しない場合は空リストを返す。
     """
     csv_path = os.path.normpath(csv_path)
@@ -85,7 +97,7 @@ def load_portfolio(csv_path: str = DEFAULT_CSV_PATH) -> list[dict]:
         for row in reader:
             # KIK-744: 行単位で try/except し、数値破損で全体が落ちないようにする
             try:
-                shares_int = int(float(row.get("shares", 0)))
+                shares_val = _parse_shares(row.get("shares", 0))
                 cost_price_f = float(row.get("cost_price", 0.0))
             except (TypeError, ValueError) as e:
                 logger.warning(
@@ -95,7 +107,7 @@ def load_portfolio(csv_path: str = DEFAULT_CSV_PATH) -> list[dict]:
                 continue
             position = {
                 "symbol": row.get("symbol", "").strip(),
-                "shares": shares_int,
+                "shares": shares_val,
                 "cost_price": cost_price_f,
                 "cost_currency": row.get("cost_currency", "JPY").strip(),
                 "purchase_date": row.get("purchase_date", "").strip(),
